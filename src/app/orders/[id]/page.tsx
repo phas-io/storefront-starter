@@ -35,7 +35,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   return (
     <>
       <h1>
-        {order.state === 'ORDER' ? 'Order' : 'Quote'} {order.orderNumber ?? order.quoteNumber}
+        {order.orderNumber ?? order.quoteNumber ?? order.id}
       </h1>
       {one((await searchParams).error) === 'payment' && <p className="error">This payment method is not available for this order.</p>}
 
