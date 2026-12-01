@@ -1,56 +1,75 @@
 import 'server-only'
 import { cookies } from 'next/headers'
+import { ApiError, getCart } from './customer-api'
+import { availableProcesses, availableSelection, lineKey, parseLines, type BasketLine } from './lines'
 import type { CartItem, CreateOrder, CreateShipping, LeadTime, Process } from './types'
 import type { Session } from './session'
 
+export { availableProcesses, availableSelection, type BasketLine }
+
 /**
- * The basket: this storefront's own record of the cart.
+ * The basket: which Phasio cart this browser uses, and who owns it.
  *
- * A guest can create a cart and change its items through the Customer API, but a
- * guest cannot read the cart back. Thus the storefront keeps the cart ID and the
- * lines. To keep this example small, the basket is in an HttpOnly cookie (which
- * holds approximately 10 lines). A production storefront keeps it in a database,
- * or reads `GET /cart/{cartId}` after sign-in.
+ * The cookie keeps only the cart ID and the owner facts, so its size does not change with the
+ * number of parts. The lines are in the Phasio cart:
+ * - A signed-in customer: the server reads them from the cart (`GET /cart/{cartId}`).
+ * - A guest cannot read a cart. The browser keeps the guest's lines (src/lib/browser-cart.ts) and
+ *   sends them with each request that needs them. Phasio checks the prices and the part owner.
+ * Do not put the lines in a cookie. A cookie holds only about 4 KB, and the browser drops a larger
+ * cookie without an error. Then the basket and the Phasio cart no longer agree.
  */
 
-const BASKET_COOKIE = 'sf_basket'
-
-export type BasketLine = {
-  /** Your key for the line in pre-order and order calls. */
-  key: string
-  /** The ID of the cart item in the Customer API. */
-  itemId: number
-  partRevisionId: string
-  name: string
-  size: [number, number, number]
-  quantity: number
-  processPricesId: string
-  materialId: number
-  leadTimeId: string | null
-}
+const CART_COOKIE = 'sf_cart'
+/** The cookie of the earlier version, which also kept the lines. It is deleted on the next write. */
+const OLD_BASKET_COOKIE = 'sf_basket'
 
 export type Basket = {
   cartId: string | null
   /** True when the cart belongs to a customer. False when it belongs to a guest. */
   claimed: boolean
-  /** The organisation ID once claimed, the guest token subject before. Null in older basket cookies. */
+  /** The organisation ID once claimed, the guest token subject before. */
   owner: string | null
-  /** The API refused this guest's cart, or a claim found no usable guest. Lines show until the basket is cleared. */
+  /** The API refused this guest's cart, or a claim found no usable guest. */
   guestAccessInvalid?: boolean
-  lines: BasketLine[]
 }
 
-const emptyBasket: Basket = { cartId: null, claimed: false, owner: null, lines: [] }
+const emptyBasket: Basket = { cartId: null, claimed: false, owner: null }
 
 export async function readBasket(): Promise<Basket> {
-  const raw = (await cookies()).get(BASKET_COOKIE)?.value
+  const raw = (await cookies()).get(CART_COOKIE)?.value
   if (!raw) return emptyBasket
   try {
-    const basket = JSON.parse(raw) as Basket
-    return { ...basket, owner: basket.owner ?? null }
+    const value = JSON.parse(raw) as Partial<Basket>
+    if (typeof value.cartId !== 'string') return emptyBasket
+    return {
+      cartId: value.cartId,
+      claimed: value.claimed === true,
+      owner: typeof value.owner === 'string' ? value.owner : null,
+      ...(value.guestAccessInvalid ? { guestAccessInvalid: true } : {})
+    }
   } catch {
     return emptyBasket
   }
+}
+
+/** Call only from a Server Action or a Route Handler. */
+export async function writeBasket(basket: Basket): Promise<void> {
+  const jar = await cookies()
+  const value: Basket = { cartId: basket.cartId, claimed: basket.claimed, owner: basket.owner, ...(basket.guestAccessInvalid ? { guestAccessInvalid: true } : {}) }
+  jar.set(CART_COOKIE, JSON.stringify(value), {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 60 * 60 * 24 * 7
+  })
+  if (jar.get(OLD_BASKET_COOKIE)) jar.delete(OLD_BASKET_COOKIE)
+}
+
+export async function clearBasket(): Promise<void> {
+  const jar = await cookies()
+  jar.delete(CART_COOKIE)
+  if (jar.get(OLD_BASKET_COOKIE)) jar.delete(OLD_BASKET_COOKIE)
 }
 
 export type BasketAccess = 'ready' | 'guest-expired' | 'customer-sign-in' | 'different-customer'
@@ -65,31 +84,45 @@ export function basketAccess(basket: Basket, session: Session | null): BasketAcc
   return 'ready'
 }
 
-export function availableProcesses(processes: Process[]): Process[] {
-  return processes.filter(process => process.materials.length > 0)
+/** The lines that the browser sent. They count only when they are for the cart of this basket. */
+export function browserLines(basket: Basket, cartId: unknown, lines: unknown): BasketLine[] {
+  return basket.cartId && cartId === basket.cartId ? parseLines(lines) : []
 }
 
-export function availableSelection(processes: Process[], processId: string, materialId: number) {
-  const selectable = availableProcesses(processes)
-  const process = selectable.find(candidate => candidate.id === processId) ?? selectable.find(candidate => candidate.isDefault) ?? selectable[0]
-  if (!process) return null
-  const material = process.materials.find(candidate => candidate.id === materialId) ?? process.materials.find(candidate => candidate.isDefault) ?? process.materials[0]
-  return { process, material, changed: process.id !== processId || material.id !== materialId }
+/** A cart item as a line. The size comes from the browser's copy of the line, when there is one. */
+function fromCartItem(item: CartItem & { id?: number }, known: BasketLine[]): BasketLine | null {
+  if (!item.id) return null
+  const copy = known.find(l => l.itemId === item.id)
+  return {
+    key: lineKey(item.id),
+    itemId: item.id,
+    partRevisionId: item.partRevisionId,
+    name: item.name ?? copy?.name ?? 'Part',
+    size: copy?.size ?? null,
+    quantity: item.quantity,
+    processPricesId: item.processPricesId,
+    materialId: item.materialId,
+    leadTimeId: item.leadTimeId
+  }
 }
 
-/** Call only from a Server Action or a Route Handler. */
-export async function writeBasket(basket: Basket): Promise<void> {
-  ;(await cookies()).set(BASKET_COOKIE, JSON.stringify(basket), {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
-    maxAge: 60 * 60 * 24 * 7
-  })
-}
-
-export async function clearBasket(): Promise<void> {
-  ;(await cookies()).delete(BASKET_COOKIE)
+/**
+ * The lines of the basket.
+ * - A customer: the items of the Phasio cart. `known` (lines from the browser) only gives the sizes.
+ * - A guest: the lines from the browser (`known`).
+ * Returns 'gone' when the cart does not exist anymore or is not open (for example, after an order).
+ */
+export async function basketLines(basket: Basket, session: Session | null, known: BasketLine[]): Promise<BasketLine[] | 'gone'> {
+  if (!basket.cartId) return []
+  if (!session?.customer || !basket.claimed) return known
+  try {
+    const cart = await getCart(session.token, basket.cartId)
+    if (cart.status !== 'OPEN') return 'gone'
+    return cart.items.map(item => fromCartItem(item, known)).filter((l): l is BasketLine => l !== null)
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.code === 'CART_NOT_FOUND')) return 'gone'
+    throw error
+  }
 }
 
 /** The configuration that a new part gets: the defaults of the store. */
@@ -101,7 +134,7 @@ export function defaultConfiguration(processes: Process[], leadTimes: LeadTime[]
 }
 
 /** The cart item for a line. This example uses millimetres and no optional options. */
-export const toCartItem = (line: BasketLine): CartItem => ({
+export const toCartItem = (line: Omit<BasketLine, 'key' | 'itemId' | 'size'>): CartItem => ({
   partRevisionId: line.partRevisionId,
   name: line.name,
   quantity: line.quantity,
@@ -117,14 +150,14 @@ export const toCartItem = (line: BasketLine): CartItem => ({
 
 /** The body for `POST /pre-order` and `POST /order`. */
 export function toCreateOrder(
-  basket: Basket,
+  lines: BasketLine[],
   currency: string,
   checkout: { shipping: CreateShipping | null; billingAddressId: number | null } = { shipping: null, billingAddressId: null }
 ): CreateOrder {
   return {
     currency,
     requisitions: Object.fromEntries(
-      basket.lines.map((line, sequence) => [
+      lines.map((line, sequence) => [
         line.key,
         {
           sequence,

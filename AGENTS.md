@@ -10,6 +10,16 @@ Before you change code that calls the Phasio Auth API or the Phasio Customer API
 - Do not ask the user to paste the client secret into the conversation. The user puts it in `.env.local`.
 - All calls to the two APIs go through the server (`src/lib/auth-api.ts`, `src/lib/customer-api.ts`).
 - Access tokens stay in `HttpOnly` cookies (`src/lib/session.ts`).
+- Do not keep cart lines in a cookie. A cookie holds only the cart ID (`src/lib/basket.ts`). A browser drops a cookie above 4 KB without an error.
+
+## This repository is public
+
+Everything that you write here is public: code, comments, commit messages, pull request descriptions, review replies and issues.
+
+- Do not name customers, manufacturers, their stores or their people.
+- Do not name or link private repositories, internal pull requests, tickets or internal tools.
+- Do not include store names, URLs, IDs, prices or data from a real account. Use placeholders such as `your-store`.
+- Explain only the reason for the change: what was wrong, why, and how the change fixes it. Describe a problem in general terms, for example "a basket with more than five parts", not "a customer's basket".
 
 ## Commands
 

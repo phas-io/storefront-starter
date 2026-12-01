@@ -169,7 +169,23 @@ curl -X POST "$API/carts/$CART_ID/items" \
 
 Select a sensible default configuration: the process, material, infill, and lead time that have `isDefault` (`default` for infills), and the first active precision.
 
-> A **guest** can create a cart and can add, change, and remove items. A guest cannot read a cart back (`GET /cart` needs a customer token). Keep the cart ID and the item data in your storefront until the visitor signs in.
+> A **guest** can create a cart and can add, change, and remove items. A guest cannot read a cart back (`GET /cart` needs a customer token). Keep the guest's item data in the browser until the visitor signs in.
+
+### <a id="where-to-keep-the-cart"></a>Where to keep the cart
+
+The Phasio cart is the record of the parts. The storefront keeps only what it cannot read back:
+
+| What | Where | Why |
+|---|---|---|
+| The cart ID | A small `HttpOnly` cookie, or browser storage | The server needs it for the claim and the checkout. It has a fixed size. |
+| The guest's items | Browser storage (`localStorage` or IndexedDB). The browser sends them to the server when the server needs them. | A guest cannot read the cart. |
+| The customer's items | Nowhere. Read `GET /cart/{cartId}` with the customer token. | The cart is the record. A copy can get out of date. |
+
+**Do not keep the items in a cookie.** A browser drops a cookie above 4,096 bytes without an error. Frameworks URL-encode cookie values, so each item uses several hundred bytes. A cookie basket breaks at approximately 5–10 parts. The storefront's copy and the Phasio cart then disagree, and changes and removals fail with no clear error.
+
+Treat the items that the browser sends as untrusted input. Check their shape and their number. Phasio checks the prices and the ownership of each part revision against the token. Build the order only from `GET /cart/{cartId}`, never from the browser's copy.
+
+When you remove an item and Phasio answers `404`, the item is already gone. Remove it from your copy too, and do not show an error.
 
 ## 8. Get a price
 

@@ -2,6 +2,8 @@
 
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { addBrowserLine, notifyQuoteChanged } from '@/lib/browser-cart'
+import type { BasketLine } from '@/lib/lines'
 
 const POLL_INTERVAL_MS = 1000
 /** The API keeps the analysis status for 12 minutes after the upload. */
@@ -17,8 +19,11 @@ const isIos = () =>
 
 const isPartFile = (name: string) => PART_EXTENSIONS.some(extension => name.toLowerCase().endsWith(extension))
 
-/** Uploads part files through this storefront's server, then waits for the analysis. */
-export function Uploader({ maximumMegabytes }: { maximumMegabytes: number }) {
+/**
+ * Uploads part files through this storefront's server, then waits for the analysis.
+ * The new line goes into this browser's copy of the quote (src/lib/browser-cart.ts).
+ */
+export function Uploader({ maximumMegabytes, remaining }: { maximumMegabytes: number; remaining: number }) {
   const router = useRouter()
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -43,8 +48,17 @@ export function Uploader({ maximumMegabytes }: { maximumMegabytes: number }) {
     while (Date.now() - started < POLL_LIMIT_MS) {
       await wait(POLL_INTERVAL_MS)
       const poll = await fetch(`/api/parts/${analysisId}`)
-      const { status, message } = (await poll.json()) as { status: 'pending' | 'ready' | 'failed'; message?: string }
-      if (status === 'ready') return
+      const { status, message, cartId, line } = (await poll.json()) as {
+        status: 'pending' | 'ready' | 'failed'
+        message?: string
+        cartId?: string
+        line?: BasketLine
+      }
+      if (status === 'ready') {
+        // The browser keeps the line: a guest cannot read the Phasio cart back.
+        if (cartId && line) addBrowserLine(cartId, line)
+        return
+      }
       if (status === 'failed') throw new Error(message ?? `The analysis of ${file.name} failed.`)
     }
     throw new Error(`The analysis of ${file.name} took too long.`)
@@ -57,6 +71,10 @@ export function Uploader({ maximumMegabytes }: { maximumMegabytes: number }) {
       setMessage(`This file type is not supported: ${unsupported.map(file => file.name).join(', ')}`)
       return
     }
+    if (files.length > remaining) {
+      setMessage(remaining > 0 ? `You can add ${remaining} more part${remaining > 1 ? 's' : ''} to this quote.` : 'This quote is full. Remove a part first.')
+      return
+    }
     setBusy(true)
     try {
       for (const file of Array.from(files)) await uploadOne(file)
@@ -65,6 +83,7 @@ export function Uploader({ maximumMegabytes }: { maximumMegabytes: number }) {
       setMessage(error instanceof Error ? error.message : 'The upload failed.')
     } finally {
       setBusy(false)
+      notifyQuoteChanged()
       router.refresh()
     }
   }

@@ -69,10 +69,14 @@ All calls to the two Phasio APIs go through the Next.js server. The browser does
 | `src/lib/auth-api.ts` | Client for the Auth API: guest session, sign-in, sign-up |
 | `src/lib/session.ts` | Access tokens in `HttpOnly` cookies; token verification with the public keys |
 | `src/lib/customer-api.ts` | Client for the Customer API |
-| `src/lib/basket.ts` | The storefront's own record of the cart; builds the price and order requests |
+| `src/lib/basket.ts` | The cart cookie (cart ID only), the lines from the Phasio cart; builds the price and order requests |
+| `src/lib/lines.ts` | The line type, and the checks for lines that the browser sends |
+| `src/lib/browser-cart.ts` | The browser's copy of the lines (localStorage), for guests |
+| `src/components/quote-view.tsx` | The list of parts and the prices (loads in the browser) |
 | `src/lib/shipping.ts` | Converts the selected shipping option to the `shipping` object |
 | `src/app/actions.ts` | Server Actions: sign-in, sign-up, cart changes, checkout, payment |
 | `src/app/api/parts/` | Route Handlers for the upload and for the analysis polling |
+| `src/app/api/quote/` | The lines and the prices for the quote page |
 | `src/app/page.tsx` | Upload, configuration, and prices |
 | `src/app/login/`, `src/app/sign-up/` | The login screens |
 | `src/app/checkout/` | Address, shipping, final price, order creation |
@@ -86,7 +90,7 @@ Where to look for each API rule:
 | Verify the token before you trust claims | `session.ts`, `verify` |
 | Compress the part file with gzip; send `X-Filename` | `customer-api.ts`, `uploadPart` |
 | Wait for `RESULT_READY`; read the MessagePack result one time | `api/parts/[analysisId]/route.ts`, `customer-api.ts` |
-| A guest cannot read a cart back | `basket.ts` |
+| A guest cannot read a cart back: keep the lines in the browser, not in a cookie | `basket.ts`, `browser-cart.ts` |
 | `precisionPricesId` (cart) and `precisionId` (order) | `basket.ts` |
 | Claim the guest cart after sign-in | `actions.ts`, `claimGuestCart` |
 | Apply `loginStage` and `maximumFileSize` | `page.tsx`, `api/parts/route.ts` |
@@ -97,12 +101,24 @@ Where to look for each API rule:
 
 The iOS file picker has no file type for most CAD formats. If the file input has an `accept` list of CAD extensions, iOS greys out the part files and the customer cannot select them. The uploader in `src/components/uploader.tsx` therefore sets `accept="*/*"` on iOS only, and checks the extension of each file before it uploads. Keep both parts if you build your own uploader: on iOS the picker accepts any file, so the extension check is the only check before the upload.
 
+## The cart
+
+The parts of a quote are in the Phasio cart. The storefront keeps only the cart ID and its owner in the cookie `sf_cart`. This cookie has a fixed size, for any number of parts.
+
+- **A signed-in customer:** the server reads the lines from the cart (`GET /cart/{cartId}`).
+- **A guest** cannot read a cart (the API answers `403`). The browser keeps the guest's lines in `localStorage` (`src/lib/browser-cart.ts`) and sends them to `/api/quote` and to the Server Actions. The server checks their shape (`parseLines`). Phasio checks the prices and that the parts belong to the guest.
+- **Checkout and orders** use only the Phasio cart, never lines from the browser.
+- **Remove** succeeds when Phasio no longer has the item, so the two lists agree again.
+
+Do not keep the lines in a cookie. A cookie holds only about 4 KB, and the browser drops a larger cookie without an error. An earlier version of this example did this: at about 8 parts, the basket and the Phasio cart no longer agreed, and Remove failed.
+
+A quote holds up to 20 parts (`MAX_QUOTE_PARTS` in `src/lib/lines.ts`). The limit is for the page, not for the storage.
+
 ## Limits of the example
 
 This is an example, not a template for production.
 
 - **Online payment is not included.** The order page shows pay by invoice and pay by purchase order. To add card payment, call `createPayment` and complete the payment with the SDK of your payment provider. Refer to [Take the payment](https://docs.phas.io/developers/storefronts/checkout-and-payment#7-take-the-payment).
-- **The basket is in a cookie**, which holds approximately 10 lines. Use a database in production.
 - **Configuration is basic**: process, material, lead time, and quantity. Colours, infill, precision, and post-processing are not included.
 - Parts are in millimetres. There is no 3D viewer and no thumbnail.
 - One currency (the default currency of the store). No discount codes, messages, projects, or catalog.

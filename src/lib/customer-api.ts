@@ -137,6 +137,10 @@ export async function getAnalysisResult(token: string, analysisId: string): Prom
 
 export const createCart = (token: string) => json<Cart>('/cart', { method: 'POST', token })
 
+/** One cart with its items. Only a customer can read a cart (a guest gets 403). */
+export const getCart = (customerToken: string, cartId: string) =>
+  json<Cart & { items: (CartItem & { id: number })[] }>(`/cart/${encodeURIComponent(cartId)}`, { token: customerToken })
+
 export const addCartItem = (token: string, cartId: string, item: CartItem) =>
   json<CartItem & { id: number }>(`/carts/${cartId}/items`, { method: 'POST', token, json: item })
 
