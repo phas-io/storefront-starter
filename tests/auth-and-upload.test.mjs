@@ -33,7 +33,9 @@ const basket = {
   availableSelection: mock(() => null),
   basketAccess: mock(() => 'ready'),
   clearBasket: mock(async () => {}),
-  readBasket: mock(async () => ({ cartId: null, claimed: false, lines: [] })),
+  readBasket: mock(async () => ({ cartId: null, claimed: false, owner: null })),
+  basketLines: mock(async () => []),
+  browserLines: mock(() => []),
   toCartItem: mock((value) => value),
   toCreateOrder: mock((value) => value),
   writeBasket: mock(async () => {})
@@ -98,7 +100,7 @@ beforeEach(() => {
   session.startCustomerSession.mockReset()
   basket.basketAccess.mockReset().mockReturnValue('ready')
   basket.clearBasket.mockReset()
-  basket.readBasket.mockReset().mockResolvedValue({ cartId: null, claimed: false, lines: [] })
+  basket.readBasket.mockReset().mockResolvedValue({ cartId: null, claimed: false, owner: null })
   basket.toCartItem.mockReset()
   basket.toCreateOrder.mockReset()
   basket.writeBasket.mockReset()

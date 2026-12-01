@@ -73,7 +73,7 @@ Build and check one layer before the next.
 2. **Session storage**: access tokens in `HttpOnly`, `Secure`, `SameSite=Lax` cookies. Verify tokens with the public keys at `<AUTH_SERVER>/.well-known/jwks.json` (RS256, check the issuer).
 3. **Customer API client**: adds `X-Store-Name` and the Bearer token; handles errors with an empty body.
 4. **Upload and analysis**: gzip the file, send `X-Filename`, poll the status, read the MessagePack result one time.
-5. **Cart and prices**: create the cart, add items, call `POST /pre-order` after each change.
+5. **Cart and prices**: create the cart, add items, call `POST /pre-order` after each change. Keep only the cart ID in a cookie (see the API rules).
 6. **Login screens**: the user builds these. There is no hosted login page.
 7. **Cart claim** after sign-in and after sign-up.
 8. **Checkout**: address, shipping, final price, `POST /order`.
@@ -107,7 +107,8 @@ Build and check one layer before the next.
 - **Upload**: `PUT /part-revision/upload`, `multipart/form-data`, field `file` with the **gzip-compressed** file, and the mandatory header `X-Filename` (URL-encoded original name). A file that is not compressed fails in the analysis.
 - **Analysis**: poll `GET /part-revision/upload/status`. Continue until `RESULT_READY` (not `ANALYSIS_COMPLETED`). Stop on `ANALYSIS_FAILED`.
 - **Result**: `GET /part-revision/upload/{id}/results` returns MessagePack, not JSON, and **works one time only**. Store `partRevisionId` and all other data that you need immediately.
-- A guest cannot call `GET /cart`. Keep the cart ID and the items in the storefront.
+- A guest cannot call `GET /cart` (`403`). The storefront keeps the cart ID, and the guest's item data in the **browser** (for example `localStorage`). A signed-in customer reads the cart with `GET /cart/{cartId}`. Refer to [Where to keep the cart](references/purchase-flow.md#where-to-keep-the-cart).
+- **Do not keep the cart lines in a cookie.** A browser drops a cookie above 4,096 bytes **without an error**. Each line is several hundred bytes after URL encoding, so a cookie basket breaks at approximately 5–10 parts. The cookie and the Phasio cart then disagree, and changes and removals fail. A cookie can hold the cart ID only.
 - The cart item field is `precisionPricesId`. The pre-order and order line field is `precisionId`.
 - Carts have the prefix `/cart`. Cart items have the prefix `/carts/{cartId}/items`.
 - A cart has no prices. `POST /pre-order` gives prices and purchasability. The keys of `requisitions` are UUIDs that the storefront selects.
@@ -222,6 +223,7 @@ const verify = async (token: string) => (await jwtVerify(token, jwks, { issuer: 
 - [ ] Tokens are in `HttpOnly` cookies (or equivalent server-side storage) and are verified before use.
 - [ ] Sign-in handles: no account (`404` → sign-up), two factors, `WAIT_FOR_APPROVAL`, `401`, `429`.
 - [ ] The guest cart is claimed after sign-in and after sign-up.
+- [ ] No cookie holds the cart lines (only the cart ID). A quote with more than 10 parts works for a guest and for a customer.
 - [ ] `loginStage` and `maximumFileSize` are applied.
 - [ ] The upload is gzip-compressed and the result is read one time.
 - [ ] Checkout handles `canBePurchased: false`.

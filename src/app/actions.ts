@@ -2,7 +2,18 @@
 
 import { redirect } from 'next/navigation'
 import * as authApi from '@/lib/auth-api'
-import { availableSelection, basketAccess, clearBasket, readBasket, toCartItem, toCreateOrder, writeBasket } from '@/lib/basket'
+import {
+  availableSelection,
+  basketAccess,
+  basketLines,
+  browserLines,
+  clearBasket,
+  readBasket,
+  toCartItem,
+  toCreateOrder,
+  writeBasket,
+  type BasketLine
+} from '@/lib/basket'
 import * as api from '@/lib/customer-api'
 import { safeRedirectPath } from '@/lib/safe-redirect'
 import {
@@ -141,64 +152,108 @@ async function claimGuestCart(customerToken: string) {
 
 // ---------------------------------------------------------------- Basket
 
-export async function updateLine(form: FormData) {
-  const basket = await readBasket()
-  const line = basket.lines.find(l => l.key === text(form, 'key'))
-  if (!line || !basket.cartId) redirect('/')
+type LineUpdate = { result: 'ok'; line: BasketLine } | { result: 'reset' | 'selection-unavailable' | 'update' }
 
+/** The JSON of one line from the browser, as a list for `browserLines`. */
+const linesFrom = (form: FormData) => {
+  try {
+    return [JSON.parse(text(form, 'line'))]
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Finds the line that the form is about: in the Phasio cart for a customer, in the browser's line
+ * for a guest. Returns null when the basket cannot be used.
+ */
+async function findLine(form: FormData) {
+  const basket = await readBasket()
   const session = await getSession()
-  if (basketAccess(basket, session) !== 'ready' || !session) redirect('/')
+  if (!basket.cartId || !session || basketAccess(basket, session) !== 'ready') return null
+  const lines = await basketLines(basket, session, browserLines(basket, text(form, 'cartId'), linesFrom(form)))
+  if (lines === 'gone') {
+    await clearBasket()
+    return null
+  }
+  const line = lines.find(l => l.itemId === Number(text(form, 'itemId')))
+  return line ? { basket, session, cartId: basket.cartId, line } : null
+}
+
+/** Saves a new configuration for one line. Returns a result code; the caller decides how to show it. */
+async function applyLineUpdate(form: FormData): Promise<LineUpdate> {
+  const found = await findLine(form)
+  if (!found) return { result: 'reset' }
+  const { basket, session, cartId, line } = found
 
   const processes = await api.getProcesses()
   const submittedProcess = text(form, 'processPricesId')
   const renderedProcess = text(form, 'renderedProcessPricesId')
   const submittedMaterial = Number(text(form, 'materialId'))
   const selection = availableSelection(processes, submittedProcess, submittedMaterial)
-  if (!selection) redirect('/')
+  if (!selection) return { result: 'reset' }
   // A process switch keeps a shared material or takes the new default; any other fallback means the option vanished.
   if (selection.process.id !== submittedProcess || (selection.material.id !== submittedMaterial && submittedProcess === renderedProcess)) {
-    redirect(`/?${query({ error: 'selection-unavailable', line: line.key })}`)
+    return { result: 'selection-unavailable' }
   }
 
-  const updated = {
+  const updated: BasketLine = {
     ...line,
-    quantity: Math.max(1, Math.floor(Number(text(form, 'quantity')) || 1)),
+    quantity: Math.min(10000, Math.max(1, Math.floor(Number(text(form, 'quantity')) || 1))),
     processPricesId: selection.process.id,
     materialId: selection.material.id,
     leadTimeId: text(form, 'leadTimeId') || line.leadTimeId
   }
 
   try {
-    await api.updateCartItem(session.token, basket.cartId, line.itemId, toCartItem(updated))
+    await api.updateCartItem(session.token, cartId, line.itemId, toCartItem(updated))
   } catch (error) {
+    if (!basket.claimed && error instanceof api.ApiError && (error.status === 403 || error.code === 'CART_NOT_FOUND')) {
+      await writeBasket({ ...basket, guestAccessInvalid: true })
+      return { result: 'reset' }
+    }
+    return { result: 'update' }
+  }
+  return { result: 'ok', line: updated }
+}
+
+export type ConfigureState = { error: 'selection-unavailable' | 'update' | null; line?: BasketLine }
+
+/**
+ * Saves the configuration of one line. It returns the saved line, and the browser keeps it
+ * (a guest's lines are only in the browser). Then the page gets a new price.
+ */
+export async function configureLine(_previous: ConfigureState, form: FormData): Promise<ConfigureState> {
+  const update = await applyLineUpdate(form)
+  if (update.result === 'reset') redirect('/')
+  if (update.result === 'ok') return { error: null, line: update.line }
+  return { error: update.result }
+}
+
+export type RemoveResult = { removed: true } | { removed: false; error: 'remove' }
+
+/**
+ * Removes a line from the Phasio cart. When the cart has no such item anymore (404), the line is
+ * removed too: the browser then drops its copy, so the two lists agree again.
+ */
+export async function removeLine(form: FormData): Promise<RemoveResult> {
+  const basket = await readBasket()
+  const session = await getSession()
+  const itemId = Number(text(form, 'itemId'))
+  if (!basket.cartId || !Number.isSafeInteger(itemId) || itemId <= 0) return { removed: true }
+  if (basketAccess(basket, session) !== 'ready' || !session) redirect('/')
+  try {
+    await api.removeCartItem(session.token, basket.cartId, itemId)
+  } catch (error) {
+    if (error instanceof api.ApiError && error.code === 'CART_ITEM_NOT_FOUND') return { removed: true }
     if (!basket.claimed && error instanceof api.ApiError && (error.status === 403 || error.code === 'CART_NOT_FOUND')) {
       await writeBasket({ ...basket, guestAccessInvalid: true })
       redirect('/')
     }
-    redirect('/?error=update')
+    if (error instanceof api.ApiError && error.status === 404) return { removed: true }
+    return { removed: false, error: 'remove' }
   }
-  await writeBasket({ ...basket, lines: basket.lines.map(l => (l.key === line.key ? updated : l)) })
-  redirect('/')
-}
-
-export async function removeLine(form: FormData) {
-  const basket = await readBasket()
-  const line = basket.lines.find(l => l.key === text(form, 'key'))
-  if (line && basket.cartId) {
-    const session = await getSession()
-    if (basketAccess(basket, session) !== 'ready' || !session) redirect('/')
-    try {
-      await api.removeCartItem(session.token, basket.cartId, line.itemId)
-    } catch (error) {
-      if (!basket.claimed && error instanceof api.ApiError && (error.status === 403 || error.code === 'CART_NOT_FOUND')) {
-        await writeBasket({ ...basket, guestAccessInvalid: true })
-        redirect('/')
-      }
-      redirect('/?error=remove')
-    }
-    await writeBasket({ ...basket, lines: basket.lines.filter(l => l.key !== line.key) })
-  }
-  redirect('/')
+  return { removed: true }
 }
 
 // ---------------------------------------------------------------- Checkout
@@ -234,18 +289,24 @@ export async function saveAddress(form: FormData) {
 export async function placeOrder(form: FormData) {
   const session = await requireCustomer('/checkout')
   const basket = await readBasket()
-  if (basket.lines.length === 0 || !basket.cartId) redirect('/')
-  if (basketAccess(basket, session) !== 'ready') redirect('/')
+  if (!basket.cartId || basketAccess(basket, session) !== 'ready') redirect('/')
+  // The order is made from the Phasio cart, never from lines that the browser sends.
+  const lines = await basketLines(basket, session, [])
+  if (lines === 'gone') {
+    await clearBasket()
+    redirect('/')
+  }
+  if (lines.length === 0) redirect('/')
 
   const processes = await api.getProcesses()
-  if (basket.lines.some(line => availableSelection(processes, line.processPricesId, line.materialId)?.changed ?? true)) redirect('/')
+  if (lines.some(line => availableSelection(processes, line.processPricesId, line.materialId)?.changed ?? true)) redirect('/')
 
   const addressId = Number(text(form, 'address'))
   const [store, methods] = await Promise.all([api.getStore(), api.getShippingMethods(session.token)])
   const shipping = toShipping(text(form, 'shipping'), methods, addressId)
   if (!addressId || !shipping) redirect('/checkout')
 
-  const order = toCreateOrder(basket, store.currency, { shipping, billingAddressId: addressId })
+  const order = toCreateOrder(lines, store.currency, { shipping, billingAddressId: addressId })
 
   // The API calculates the price again when it creates the order. This call only
   // tells the storefront if the customer can pay now, or if a review is necessary.
