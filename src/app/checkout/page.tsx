@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { placeOrder } from '@/app/actions'
-import { availableSelection, basketAccess, readBasket, toCartItem, toCreateOrder } from '@/lib/basket'
+import { availableSelection, basketAccess, basketLines, readBasket, toCartItem, toCreateOrder } from '@/lib/basket'
 import { getPrice, getProcesses, getShippingMethods, getShippingRates, getStore, listAddresses } from '@/lib/customer-api'
 import { date, money } from '@/lib/format'
 import { one, type SearchParams } from '@/lib/params'
@@ -14,8 +14,10 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   if (!session) redirect('/login?next=/checkout')
 
   const basket = await readBasket()
-  if (basket.lines.length === 0) redirect('/')
-  if (basketAccess(basket, session) !== 'ready') redirect('/')
+  if (!basket.cartId || basketAccess(basket, session) !== 'ready') redirect('/')
+  // Checkout is for customers only, so the lines come from the Phasio cart.
+  const lines = await basketLines(basket, session, [])
+  if (lines === 'gone' || lines.length === 0) redirect('/')
 
   const [store, addresses, methods, processes] = await Promise.all([
     getStore(),
@@ -23,7 +25,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
     getShippingMethods(session.token),
     getProcesses()
   ])
-  if (basket.lines.some(line => availableSelection(processes, line.processPricesId, line.materialId)?.changed ?? true)) redirect('/')
+  if (lines.some(line => availableSelection(processes, line.processPricesId, line.materialId)?.changed ?? true)) redirect('/')
 
   const addressId = Number(one(params.address)) || addresses[0]?.addressId
   const address = addresses.find(a => a.addressId === addressId)
@@ -33,7 +35,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
     ? await getShippingRates(session.token, {
         currency: store.currency,
         toAddressId: address.addressId,
-        parts: basket.lines.map(line => {
+        parts: lines.map(line => {
           const { partRevisionId, units, quantity, processPricesId, materialId } = toCartItem(line)
           return { partRevisionId, units, quantity, processPricesId, materialId }
         })
@@ -46,7 +48,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   // The final price: with shipping and the billing address, the quote includes shipping and tax.
   const price =
     address && shipping
-      ? await getPrice(session.token, toCreateOrder(basket, store.currency, { shipping, billingAddressId: address.addressId }))
+      ? await getPrice(session.token, toCreateOrder(lines, store.currency, { shipping, billingAddressId: address.addressId }))
       : null
 
   return (
