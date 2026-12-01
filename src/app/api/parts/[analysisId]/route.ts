@@ -59,17 +59,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ana
   }
   const owner = session.customer ? String(session.customer.organisationId) : session.subject
 
-  // The cookie keeps only the cart facts. It changes only for a new cart or an unknown owner.
-  if (!basket.cartId) {
-    await writeBasket({
-      cartId,
-      // A cart that a customer creates belongs to the customer from the start.
-      claimed: Boolean(session.customer),
-      owner
-    })
-  } else if (!basket.owner) {
-    await writeBasket({ ...basket, owner })
-  }
+  // The cookie keeps only the cart facts. It is written on every add, so a cart in use keeps its seven days.
+  await writeBasket(
+    basket.cartId
+      ? { ...basket, owner: basket.owner ?? owner }
+      : // A cart that a customer creates belongs to the customer from the start.
+        { cartId, claimed: Boolean(session.customer), owner }
+  )
 
   const line: BasketLine = {
     ...fields,

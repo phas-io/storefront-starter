@@ -39,11 +39,13 @@ export function QuoteView({ processes, leadTimes, currency, canEdit, hideLines, 
   const [answer, setAnswer] = useState<QuoteAnswer | null>(null)
   const [error, setError] = useState<{ code: keyof typeof errors; itemId: number } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
 
   const load = useCallback(async () => {
     const copy = readBrowserCart()
-    const response = await fetch('/api/quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(copy) })
-    if (!response.ok) return
+    const response = await fetch('/api/quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(copy) }).catch(() => null)
+    setLoadFailed(!response?.ok)
+    if (!response?.ok) return
     const next = (await response.json()) as QuoteAnswer
     // The server's answer is the current quote. The copy follows it (a new cart, an ordered cart, or a removed part).
     writeBrowserCart({ cartId: next.cartId, lines: next.lines })
@@ -67,21 +69,27 @@ export function QuoteView({ processes, leadTimes, currency, canEdit, hideLines, 
     event.preventDefault()
     setBusy(true)
     setError(null)
-    const state = await configureLine({ error: null }, lineForm(new FormData(event.currentTarget), line))
-    if (state.line) patchBrowserLine(line.itemId, state.line)
-    if (state.error) setError({ code: state.error, itemId: line.itemId })
-    await load()
-    setBusy(false)
+    try {
+      const state = await configureLine({ error: null }, lineForm(new FormData(event.currentTarget), line))
+      if (state.line) patchBrowserLine(line.itemId, state.line)
+      if (state.error) setError({ code: state.error, itemId: line.itemId })
+      await load()
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function remove(line: BasketLine) {
     setBusy(true)
     setError(null)
-    const result = await removeLine(lineForm(new FormData(), line))
-    if (result.removed) patchBrowserLine(line.itemId, null)
-    else setError({ code: result.error, itemId: line.itemId })
-    await load()
-    setBusy(false)
+    try {
+      const result = await removeLine(lineForm(new FormData(), line))
+      if (result.removed) patchBrowserLine(line.itemId, null)
+      else setError({ code: result.error, itemId: line.itemId })
+      await load()
+    } finally {
+      setBusy(false)
+    }
   }
 
   const lines = answer && !hideLines ? answer.lines : []
@@ -100,7 +108,15 @@ export function QuoteView({ processes, leadTimes, currency, canEdit, hideLines, 
         <Uploader maximumMegabytes={maximumMegabytes} remaining={Math.max(0, MAX_QUOTE_PARTS - lines.length)} />
       )}
       {canEdit && termsOfServiceLink && <p className="muted">When you upload a file, you accept the <a href={termsOfServiceLink}>terms of service</a>.</p>}
-      {!answer && <p className="muted">Loading your quote…</p>}
+      {!answer && !loadFailed && <p className="muted">Loading your quote…</p>}
+      {loadFailed && (
+        <p className="error">
+          Your quote could not be loaded.{' '}
+          <button type="button" className="link" onClick={() => load()}>
+            Try again
+          </button>
+        </p>
+      )}
 
       {lines.map(line => {
         const selection = availableSelection(processes, line.processPricesId, line.materialId)
