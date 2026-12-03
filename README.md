@@ -118,7 +118,7 @@ A quote holds up to 20 parts (`MAX_QUOTE_PARTS` in `src/lib/lines.ts`). The limi
 
 This is an example, not a template for production.
 
-- **Online payment is not included.** The order page shows pay by invoice and pay by purchase order. To add card payment, call `createPayment` and complete the payment with the SDK of your payment provider. Refer to [Online payment](https://docs.phas.io/developers/storefronts/customer-api#online-payment).
+- **Online payment is not included.** The order page shows pay by invoice and pay by purchase order. To add card payment, call `createPayment` and complete the payment with the SDK of your payment provider. Refer to [Take the payment](https://docs.phas.io/developers/storefronts/checkout-and-payment#7-take-the-payment).
 - **Configuration is basic**: process, material, lead time, and quantity. Colours, infill, precision, and post-processing are not included.
 - Parts are in millimetres. There is no 3D viewer and no thumbnail.
 - One currency (the default currency of the store). No discount codes, messages, projects, or catalog.
