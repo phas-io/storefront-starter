@@ -125,6 +125,7 @@ Returns the settings of your store.
 | `storefrontTheme` | `SYSTEM` \| `LIGHT` \| `DARK` | The colour mode that the manufacturer prefers |
 | `isTaxIDEnabled` | boolean | Show a tax ID field on addresses |
 | `isInvoiceDownloadEnabled` | boolean | If `false`, the invoice PDF is not available (`403`) |
+| `isAccountingEnabled` | boolean | The store has a connected accounting system. An order's invoice can come from it (`accountingSystemInvoiceId`). |
 | `isCustomerLineItemDeletionEnabled` | boolean | Customers can remove lines from a quote |
 | `isOrientationConstraintEnabled` | boolean | Offer "keep my part orientation" |
 
@@ -592,6 +593,8 @@ type Order = {
   state: 'QUOTE' | 'ORDER'
   quoteNumber: string | null
   orderNumber: string | null    // set when the quote becomes an order
+  invoiceNumber: string | null  // set when the invoice is issued
+  accountingSystemInvoiceId: string | null   // set when the accounting system issues the invoice
   price: number | null
   currency: string
   paymentStatus: 'UNPAID' | 'PROCESSING' | 'PAID' | 'REFUNDED' | 'EXTERNALLY_TRACKED'
@@ -697,7 +700,7 @@ No body. Returns the `Order`. `400` with an empty body if the method is not perm
 |---|---|---|
 | `GET /document/order/{orderId}/estimate` | Customer | Quote PDF |
 | `GET /document/order/{orderId}/confirmation` | Customer | Order confirmation PDF |
-| `GET /document/order/{orderId}/invoice` | Customer | Invoice PDF. `403` if `isInvoiceDownloadEnabled` is `false`. `404` if there is no invoice. |
+| `GET /document/order/{orderId}/invoice` | Customer | Invoice PDF. `403` if `isInvoiceDownloadEnabled` is `false`. Can give `404` while the invoice is not issued yet. |
 
 ## Messages and files
 
