@@ -27,6 +27,7 @@ Everything that you write here is public: code, comments, commit messages, pull 
 npm install
 npm run dev         # start the development server
 npm run typecheck   # type check
+npm test            # unit tests (bun test)
 npm run build       # production build
 ```
 
