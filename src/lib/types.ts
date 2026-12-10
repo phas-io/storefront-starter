@@ -13,6 +13,7 @@ export type Store = {
   isPayByInvoiceEnabled: boolean
   isPayByPurchaseOrderEnabled: boolean
   isInvoiceDownloadEnabled: boolean
+  isAccountingEnabled: boolean
   isTaxIDEnabled: boolean
   maximumFileSize: number | null
   termsOfServiceLink: string | null
@@ -170,6 +171,8 @@ export type Order = {
   state: 'QUOTE' | 'ORDER'
   quoteNumber: string | null
   orderNumber: string | null
+  invoiceNumber: string | null
+  accountingSystemInvoiceId: string | null
   price: number | null
   currency: string
   paymentStatus: 'UNPAID' | 'PROCESSING' | 'PAID' | 'REFUNDED' | 'EXTERNALLY_TRACKED'

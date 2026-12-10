@@ -123,6 +123,7 @@ Build and check one layer before the next.
 - `loginStage: "BEFORE_PRICE"`: ask for sign-in before uploads and prices. The API does not block guests.
 - `maximumFileSize` (megabytes): check before the upload. The API does not check it for part files.
 - Payment methods: invoice if `isPayByInvoiceEnabled` or the customer type is `ACCOUNT`; purchase order if `isPayByPurchaseOrderEnabled` (and the type is not `INTERNAL`) or the type is `ACCOUNT`; online payment if `paymentProvider` is not `NONE` and the type is not `INTERNAL`.
+- Invoice download: show it only when `state` is `ORDER`, `isInvoiceDownloadEnabled` is `true`, and the order has an invoice: `invoiceNumber` is set, or `isAccountingEnabled` is `true` and `accountingSystemInvoiceId` is set. A placed order can have no invoice yet, and until the invoice is issued the invoice call can give `404`.
 
 ## Minimal clients (TypeScript, server side)
 
@@ -213,6 +214,7 @@ const verify = async (token: string) => (await jwtVerify(token, jwks, { issuer: 
 | JSON parse error on the result | The result is MessagePack |
 | `409` `CART_NOT_CLAIMED` | An address or rate was set on a guest cart. Sign in and claim the cart first. |
 | `400` with an empty body on a payment call | That payment method is not permitted for this customer or order |
+| The invoice PDF gives `404` on a placed order | The invoice is not issued yet. Show the link only when the order has an invoice (see the store settings above). |
 | The price is missing for a line | The line needs a manual review (`null` in `quote.requisitions`) |
 | `429` | Rate limit. Read `Retry-After` if it is present. Do not retry in a loop. |
 

@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import { payByInvoice, payByPurchaseOrder } from '@/app/actions'
 import { ApiError, getCustomer, getOrder, getOrderLines, getOrderPurchasability, getOrderQuote, getStore } from '@/lib/customer-api'
 import { date, money } from '@/lib/format'
+import { canDownloadInvoice } from '@/lib/invoice'
 import { one, type SearchParams } from '@/lib/params'
 import { getCustomerSession } from '@/lib/session'
 
@@ -125,7 +126,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       <p className="row">
         <a href={`/orders/${order.id}/documents/estimate`}>Quote (PDF)</a>
         {order.state === 'ORDER' && <a href={`/orders/${order.id}/documents/confirmation`}>Order confirmation (PDF)</a>}
-        {order.state === 'ORDER' && store.isInvoiceDownloadEnabled && <a href={`/orders/${order.id}/documents/invoice`}>Invoice (PDF)</a>}
+        {canDownloadInvoice(order, store) && <a href={`/orders/${order.id}/documents/invoice`}>Invoice (PDF)</a>}
       </p>
     </>
   )
