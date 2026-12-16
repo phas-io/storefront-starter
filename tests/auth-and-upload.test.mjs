@@ -53,8 +53,10 @@ const customerApi = {
 }
 
 mock.module('next/navigation', () => ({ redirect }))
+// Bun shares module mocks across files; notifications.test.mjs needs after named here.
 mock.module('next/server', () => ({
-  NextResponse: { json: (body, init) => Response.json(body, init) }
+  NextResponse: { json: (body, init) => Response.json(body, init) },
+  after: () => {}
 }))
 mock.module(new URL('../src/lib/auth-api.ts', import.meta.url).pathname, () => auth)
 mock.module(new URL('../src/lib/basket.ts', import.meta.url).pathname, () => basket)
