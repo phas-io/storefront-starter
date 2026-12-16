@@ -172,6 +172,22 @@ describe('a signed delivery', () => {
     expect(calls.some(c => c.url.endsWith('/customer/organisation/5'))).toBe(false)
   })
 
+  test('a team message on an Internal Only order sends nothing', async () => {
+    const fetchWithCustomers = globalThis.fetch
+    globalThis.fetch = mock(async (url, init) =>
+      String(url).endsWith('/api/manufacturer/v1/order/41') ? Response.json({ id: 41, isSilent: true }) : fetchWithCustomers(url, init)
+    )
+    await post('manufacturer-commented', comment())
+    await runScheduled()
+    expect(sentEmails()).toHaveLength(0)
+  })
+
+  test('a quote the team opens from an old draft still emails the customer', async () => {
+    await post('order-created', order({ orderNumber: null, actorType: 'MANUFACTURER', createdDate: [2020, 1, 1, 0, 0] }))
+    await runScheduled()
+    expect(sentEmails()).toHaveLength(1)
+  })
+
   test('a new order older than the replay window sends nothing', async () => {
     const res = await post('order-created', order({ createdDate: [2020, 1, 1, 0, 0] }))
     expect(await res.json()).toEqual({ email: false })

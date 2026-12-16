@@ -95,7 +95,7 @@ export function notificationFor(event: NotificationEvent, payload: unknown, stor
     return {
       orderId: m.orderId!,
       customerOrganisationId: m.customerOrganisationId,
-      checkInternalOnly: false,
+      checkInternalOnly: true,
       key: `manufacturer-commented-${m.id}`,
       content: manufacturerMessage(m.message, m.manufacturerUser?.firstName ?? null, storeName)
     }
@@ -107,9 +107,10 @@ export function notificationFor(event: NotificationEvent, payload: unknown, stor
   const base = { orderId: o.orderId, customerOrganisationId: o.customerOrganisationId, checkInternalOnly: true }
 
   if (event === 'order-created') {
-    // Quote Converted and Order Updated carry no time of the change (createdDate is the order's), so only a new
-    // order is checked for age.
-    if (!isFresh(o.createdDate, now)) return null
+    // Quote Converted and Order Updated carry no time of the change (createdDate is the order's), so only a
+    // customer's new order is checked for age. A quote the team opens from a draft keeps the draft's createdDate,
+    // which can be days old.
+    if (o.actorType === 'CUSTOMER' && !isFresh(o.createdDate, now)) return null
     return { ...base, key: `order-created-${o.orderId}`, content: orderCreated(number, o.orderNumber === null, o.actorType === 'CUSTOMER') }
   }
   if (event === 'quote-converted') return { ...base, key: `quote-converted-${o.orderId}`, content: quoteConverted(number, o.quoteNumber) }
@@ -118,8 +119,8 @@ export function notificationFor(event: NotificationEvent, payload: unknown, stor
   // key names the column, so each order is emailed once per column within the provider's 24-hour key window.
   const column = o.kanbanColumnName
   const statusEmail = column !== null && Object.hasOwn(STATUS_EMAILS, column) ? STATUS_EMAILS[column] : undefined
-  if (!statusEmail) return null
-  return { ...base, key: `order-updated-${o.orderId}-${column}`, content: statusEmail(number) }
+  if (!statusEmail || column === null) return null
+  return { ...base, key: `order-updated-${o.orderId}-${encodeURIComponent(column)}`, content: statusEmail(number) }
 }
 
 async function manufacturerApi(s: NotificationSettings, path: string): Promise<unknown> {

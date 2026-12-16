@@ -87,7 +87,7 @@ The route answers once the delivery is verified (`202` when an email will be sen
 | The webhook gets `404` with "This event is not set up." | The secret variable of this event is empty, or the server was not restarted after it was set |
 | The webhook gets `401` | The secret is not this webhook's secret: it is from another webhook, was copied in part, or the webhook was deleted and added again (a new webhook has a new secret) |
 | The webhook gets `503` | A variable other than the secret is missing. The server log names it. |
-| `200` and no email | No email is needed: a customer's own comment, an order older than 20 hours, or an `ORDER_UPDATED` in a column not in `STATUS_EMAILS` |
+| `200` and no email | No email is needed: a customer's own comment, a customer's order older than 20 hours, or an `ORDER_UPDATED` in a column not in `STATUS_EMAILS` |
 | `202` and no email | Read the server log. "no email contact": the organisation has no contact with notification preference email. "lookup failed: 401": `MANUFACTURER_API_KEY` is wrong or expired, or `MANUFACTURER_API` is for the other region. "refused the email": the email provider refused it, for example because the domain of `NOTIFICATIONS_FROM` is not verified. |
 | `202`, no email and no log line | The order is Internal Only. Phasio's own emails skip it too. |
 | No log line and no email | Phasio did not reach the storefront: the URL is not public, not `https`, or the host timed out. Phasio does not retry. |
