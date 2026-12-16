@@ -17,6 +17,7 @@ Read the reference that fits the task before you write code. Do not guess endpoi
 | `references/authentication.md` | Credentials, guest sessions, sign-up, sign-in, tokens, rate limits |
 | `references/purchase-flow.md` | The sequence of calls from upload to payment, with examples |
 | `references/customer-api.md` | Endpoint list, data shapes, store settings, error formats |
+| `references/notifications.md` | Customer emails from Phasio webhooks: order received, confirmed, status, messages |
 
 ## Procedure
 

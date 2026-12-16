@@ -114,6 +114,25 @@ Do not keep the lines in a cookie. A cookie holds only about 4 KB, and the brows
 
 A quote holds up to 20 parts (`MAX_QUOTE_PARTS` in `src/lib/lines.ts`). The limit is for the page, not for the storage.
 
+## Customer notifications
+
+Phasio's own customer emails link to the Phasio customer portal. With a custom storefront, you can turn them off and let the storefront email your customers instead, with links to the order on your storefront. This is optional and off until you set it up.
+
+The storefront receives four Phasio webhooks at `/api/phasio/webhooks/<event>` and emails the contacts of the customer organisation:
+
+| Event | Email |
+|---|---|
+| `order-created` | We received your order (or quote request) |
+| `quote-converted` | Your order is confirmed |
+| `order-updated` | A status email, for the Kanban columns that you list in `STATUS_EMAILS` |
+| `manufacturer-commented` | The message from your team |
+
+To set it up, fill in the notifications block of `.env.example` in `.env.local`, then add one webhook for each event in Phasio. The steps, and a table for problems, are in `skills/phasio-storefront/references/notifications.md`. A coding agent can do the setup with you from that page.
+
+- Edit the text of the emails in `src/lib/notifications/templates.ts`.
+- The emails are sent with [Resend](https://resend.com). To use another provider, change `src/lib/notifications/send-email.ts` only.
+- Phasio's Order Updated webhook does not say what changed. The storefront emails when the order is in a listed column, once per column within 24 hours.
+
 ## Limits of the example
 
 This is an example, not a template for production.
