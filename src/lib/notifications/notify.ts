@@ -163,12 +163,16 @@ export async function deliver(n: Notification, s: NotificationSettings): Promise
     const link = `${s.storefrontUrl}/orders/${n.orderId}`
     const html = renderHtml(content, link, s.storeName)
     const text = renderText(content, link, s.storeName)
-    const results = await Promise.allSettled(
-      to.map(address => sendEmail({ from: s.from, to: address, subject: content.subject, html, text, idempotencyKey: `${n.key}-${address}` }))
-    )
-    const failed = results.filter(r => r.status === 'rejected')
-    if (failed.length > 0)
-      console.error('customer email not sent', { key: n.key, failed: failed.length, of: to.length, reason: String((failed[0] as PromiseRejectedResult).reason) })
+    // One at a time: Resend allows 10 requests a second for each team.
+    const failures: string[] = []
+    for (const address of to) {
+      try {
+        await sendEmail({ from: s.from, to: address, subject: content.subject, html, text, idempotencyKey: `${n.key}-${address}` })
+      } catch (e) {
+        failures.push(String(e))
+      }
+    }
+    if (failures.length > 0) console.error('customer email not sent', { key: n.key, failed: failures.length, of: to.length, reason: failures[0] })
   } catch (e) {
     console.error('customer email not sent', { key: n.key, reason: e instanceof Error ? e.message : 'unknown' })
   }
