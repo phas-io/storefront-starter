@@ -132,21 +132,15 @@ async function manufacturerApi(s: NotificationSettings, path: string): Promise<u
   return res.json()
 }
 
-/**
- * The email addresses of the customer organisation's contacts who chose email. The webhook does not name the
- * person who placed the order, so the email goes to the organisation.
- */
-async function customerEmails(s: NotificationSettings, organisationId: number): Promise<string[]> {
+/** The email addresses of the order's subscribed contacts who chose email: the people Phasio's own emails go to. */
+async function customerEmails(s: NotificationSettings, organisationId: number, subscribedCustomerIds: number[]): Promise<string[]> {
   const customers = (await manufacturerApi(s, `/customer/organisation/${organisationId}`)) as {
     email: string | null
     notificationPreference: string
+    customerId: number
   }[]
-  const emails = customers.filter(c => c.notificationPreference === 'EMAIL').map(c => c.email?.trim())
+  const emails = customers.filter(c => subscribedCustomerIds.includes(c.customerId) && c.notificationPreference === 'EMAIL').map(c => c.email?.trim())
   return [...new Set(emails.filter((e): e is string => !!e))]
-}
-
-async function isInternalOnly(s: NotificationSettings, orderId: number): Promise<boolean> {
-  return ((await manufacturerApi(s, `/order/${orderId}`)) as { isSilent?: boolean }).isSilent === true
 }
 
 /**
@@ -155,10 +149,12 @@ async function isInternalOnly(s: NotificationSettings, orderId: number): Promise
  */
 export async function deliver(n: Notification, s: NotificationSettings): Promise<void> {
   try {
-    if (n.checkInternalOnly && (await isInternalOnly(s, n.orderId))) return
-    const to = await customerEmails(s, n.customerOrganisationId)
+    const order = (await manufacturerApi(s, `/order/${n.orderId}`)) as { isSilent?: boolean; state?: string; subscribedCustomerIds?: number[] }
+    // The customer cannot open a draft quote yet.
+    if ((n.checkInternalOnly && order.isSilent === true) || order.state === 'DRAFT') return
+    const to = await customerEmails(s, n.customerOrganisationId, order.subscribedCustomerIds ?? [])
     if (to.length === 0) {
-      console.error('customer email not sent: the customer organisation has no email contact', { key: n.key })
+      console.error('customer email not sent: the order has no subscribed email contact', { key: n.key })
       return
     }
     const { content } = n

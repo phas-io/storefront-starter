@@ -80,8 +80,9 @@ beforeEach(() => {
   scheduled = []
   calls = []
   customers = [
-    { email: 'buyer@example.com', notificationPreference: 'EMAIL' },
-    { email: 'quiet@example.com', notificationPreference: 'NONE' }
+    { customerId: 1, email: 'buyer@example.com', notificationPreference: 'EMAIL' },
+    { customerId: 2, email: 'quiet@example.com', notificationPreference: 'NONE' },
+    { customerId: 3, email: 'colleague@example.com', notificationPreference: 'EMAIL' }
   ]
   for (const event of ['order-created', 'quote-converted', 'order-updated', 'manufacturer-commented']) {
     secrets[event] = newSecret()
@@ -96,7 +97,7 @@ beforeEach(() => {
   })
   globalThis.fetch = mock(async (url, init) => {
     calls.push({ url: String(url), init })
-    if (String(url).endsWith('/api/manufacturer/v1/order/41')) return Response.json({ id: 41, isSilent: false })
+    if (String(url).endsWith('/api/manufacturer/v1/order/41')) return Response.json({ id: 41, isSilent: false, subscribedCustomerIds: [1, 2] })
     if (String(url).endsWith('/api/manufacturer/v1/customer/organisation/5')) return Response.json(customers)
     if (String(url) === 'https://api.resend.com/emails') return Response.json({ id: 'email-id' })
     return new Response(null, { status: 404 })
@@ -142,7 +143,7 @@ describe('an event the storefront does not handle', () => {
 })
 
 describe('a signed delivery', () => {
-  test('a new order is decrypted and emailed to the contacts who chose email, with a storefront link', async () => {
+  test('a new order is decrypted and emailed to the subscribed contacts who chose email, with a storefront link', async () => {
     const res = await post('order-created', order())
     expect(res.status).toBe(202)
     expect(calls).toHaveLength(0)

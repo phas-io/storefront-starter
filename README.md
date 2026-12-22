@@ -118,7 +118,7 @@ A quote holds up to 20 parts (`MAX_QUOTE_PARTS` in `src/lib/lines.ts`). The limi
 
 Phasio's own customer emails link to the Phasio customer portal. With a custom storefront, you can turn them off and let the storefront email your customers instead, with links to the order on your storefront. This is optional and off until you set it up.
 
-The storefront receives four Phasio webhooks at `/api/phasio/webhooks/<event>` and emails the contacts of the customer organisation:
+The storefront receives four Phasio webhooks at `/api/phasio/webhooks/<event>` and emails the contacts subscribed to the order:
 
 | Event | Email |
 |---|---|

@@ -73,7 +73,7 @@ An order that stays in a listed column for more than 24 hours and is then change
 ### 6. Check
 
 1. Deploy the storefront with the variables, or restart `npm run dev` behind an `https` tunnel.
-2. In Phasio, create a quote for a test customer organisation with your own address as an email contact. Expect "Your quote … is ready" with a link to `<STOREFRONT_URL>/orders/<id>`. A quote that a customer requests on the storefront gets "We received your quote request" instead.
+2. In Phasio, create a quote for a test customer organisation with your own address as an email contact, and select that contact as a recipient of the quote. Expect "Your quote … is ready" with a link to `<STOREFRONT_URL>/orders/<id>`. A quote that a customer requests on the storefront gets "We received your quote request" instead.
 3. Post a message on that quote as the store. Expect the message email.
 4. Read the server log for a line that starts with `customer email not sent`.
 
