@@ -4,11 +4,14 @@ This repository is a minimal custom storefront for a Phasio store (Next.js, App 
 
 Before you change code that calls the Phasio Auth API or the Phasio Customer API, read `skills/phasio-storefront/SKILL.md`. It contains the setup procedure, the API rules that cause most defects, and a diagnosis table. The API reference is in `skills/phasio-storefront/references/`. Do not guess endpoint paths or field names.
 
+Before you set up or change the customer emails (`src/app/api/phasio/webhooks/`, `src/lib/notifications/`), read `skills/phasio-storefront/references/notifications.md`.
+
 ## Rules
 
 - The storefront credentials (`AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET`) are server-only. Do not expose them to the browser, print them, or commit them.
 - Do not ask the user to paste the client secret into the conversation. The user puts it in `.env.local`.
 - All calls to the two APIs go through the server (`src/lib/auth-api.ts`, `src/lib/customer-api.ts`).
+- The Manufacturer API key, the email provider key and the webhook secrets are server-only too. The user puts them in `.env.local`, never in the conversation.
 - Access tokens stay in `HttpOnly` cookies (`src/lib/session.ts`).
 - Do not keep cart lines in a cookie. A cookie holds only the cart ID (`src/lib/basket.ts`). A browser drops a cookie above 4 KB without an error.
 
