@@ -32,7 +32,10 @@ export const STATUS_EMAILS: Record<string, (orderNumber: string) => EmailContent
   })
 }
 
-/** Order Created. `isQuote`: the customer asked for a quote and there is no order number yet. */
+/**
+ * Order Created. `isQuote`: there is no order number yet. A customer who is about to pay at checkout also starts with
+ * a quote, and the webhook does not tell the two apart, so the text must be true for both.
+ */
 export function orderCreated(number: string, isQuote: boolean, createdByCustomer: boolean): EmailContent {
   if (!createdByCustomer)
     return isQuote
@@ -52,7 +55,7 @@ export function orderCreated(number: string, isQuote: boolean, createdByCustomer
     ? {
         subject: `We received your quote request ${number}`,
         heading: `Thank you for your quote request ${number}`,
-        lines: ['We have received your quote request. We will review it and get back to you.'],
+        lines: ['We have received your quote request.', 'We will email you again when there is news.'],
         linkLabel: 'View your quote'
       }
     : {
