@@ -1,5 +1,5 @@
 import 'server-only'
-import type { NotificationSettings } from '@/lib/env'
+import { type NotificationSettings, webhookSecret } from '@/lib/env'
 import { sendEmail } from './send-email'
 import {
   type EmailContent,
@@ -111,9 +111,11 @@ export function notificationFor(event: NotificationEvent, payload: unknown, stor
     // customer's new order is checked for age. A quote the team opens from a draft keeps the draft's createdDate,
     // which can be days old.
     if (o.actorType === 'CUSTOMER' && !isFresh(o.createdDate, now)) return null
+    // An order that the team creates directly also fires Quote Converted, and that email confirms it.
+    if (o.orderNumber !== null && o.actorType !== 'CUSTOMER' && webhookSecret('quote-converted')) return null
     return { ...base, key: `order-created-${o.orderId}`, content: orderCreated(number, o.orderNumber === null, o.actorType === 'CUSTOMER') }
   }
-  if (event === 'quote-converted') return { ...base, key: `quote-converted-${o.orderId}`, content: quoteConverted(number, o.quoteNumber) }
+  if (event === 'quote-converted') return { ...base, key: `quote-converted-${o.orderId}`, content: quoteConverted(number) }
 
   // Order Updated fires on many changes and carries only the order's current column, not the previous one. The
   // key names the column, so each order is emailed once per column within the provider's 24-hour key window.

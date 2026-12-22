@@ -63,12 +63,12 @@ export function orderCreated(number: string, isQuote: boolean, createdByCustomer
       }
 }
 
-/** Quote Converted: the customer accepted or paid a quote, and it is now an order. */
-export function quoteConverted(orderNumber: string, quoteNumber: string): EmailContent {
+/** Quote Converted: a quote became an order, or your team created an order directly. */
+export function quoteConverted(orderNumber: string): EmailContent {
   return {
     subject: `Your order ${orderNumber} is confirmed`,
     heading: `Order ${orderNumber} is confirmed`,
-    lines: [`Thank you. We have confirmed quote ${quoteNumber} as order ${orderNumber} and will start on it.`, 'We will email you again when there is news.'],
+    lines: [`We have confirmed order ${orderNumber} and will start on it.`, 'We will email you again when there is news.'],
     linkLabel: 'View your order'
   }
 }

@@ -13,8 +13,9 @@ Phasio's own customer emails link to the Phasio customer portal. A store with a 
 | `ORDER_UPDATED` | `/api/phasio/webhooks/order-updated` | A status email, only when the order is in a Kanban column listed in `STATUS_EMAILS` |
 | `MANUFACTURER_COMMENTED` | `/api/phasio/webhooks/manufacturer-commented` | The message from the store's team |
 
-- The email goes to each contact of the customer organisation whose notification preference is email. The storefront reads them from the Manufacturer API.
-- An order marked Internal Only gets no email. A comment by the customer gets no email.
+- The email goes to the contacts subscribed to the order whose notification preference is email: the people Phasio's own emails go to. A customer who orders on the storefront is subscribed to that order. The storefront reads the contacts from the Manufacturer API.
+- An order that the team creates directly fires both `ORDER` and `QUOTE_CONVERTED`. When both events are set up, only "Your order is confirmed" is sent.
+- An order marked Internal Only gets no email. A draft quote gets no email until the team opens it. A comment by the customer gets no email.
 - The delivery body does not name the event, so each event has its own URL and its own secret.
 
 ## Files
@@ -87,8 +88,8 @@ The route answers once the delivery is verified (`202` when an email will be sen
 | The webhook gets `404` with "This event is not set up." | The secret variable of this event is empty, or the server was not restarted after it was set |
 | The webhook gets `401` | The secret is not this webhook's secret: it is from another webhook, was copied in part, or the webhook was deleted and added again (a new webhook has a new secret) |
 | The webhook gets `503` | A variable other than the secret is missing. The server log names it. |
-| `200` and no email | No email is needed: a customer's own comment, a customer's order older than 20 hours, or an `ORDER_UPDATED` in a column not in `STATUS_EMAILS` |
-| `202` and no email | Read the server log. "no email contact": the organisation has no contact with notification preference email. "lookup failed: 401": `MANUFACTURER_API_KEY` is wrong or expired, or `MANUFACTURER_API` is for the other region. "refused the email": the email provider refused it, for example because the domain of `NOTIFICATIONS_FROM` is not verified. |
-| `202`, no email and no log line | The order is Internal Only. Phasio's own emails skip it too. |
+| `200` and no email | No email is needed: a customer's own comment, a customer's order older than 20 hours, an order the team created directly (the Quote Converted webhook sends that email), or an `ORDER_UPDATED` in a column not in `STATUS_EMAILS` |
+| `202` and no email | Read the server log. "no subscribed email contact": nobody with notification preference email is subscribed to the order. "lookup failed: 401": `MANUFACTURER_API_KEY` is wrong or expired, or `MANUFACTURER_API` is for the other region. "refused the email": the email provider refused it, for example because the domain of `NOTIFICATIONS_FROM` is not verified. |
+| `202`, no email and no log line | The order is Internal Only (Phasio's own emails skip it too), or it is still a draft quote. |
 | No log line and no email | Phasio did not reach the storefront: the URL is not public, not `https`, or the host timed out. Phasio does not retry. |
 | The customer gets two emails for each event | Phasio's customer emails are still on (step 2) |
