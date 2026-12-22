@@ -156,6 +156,23 @@ describe('a signed delivery', () => {
     expect(calls.find(c => c.url.endsWith('/customer/organisation/5')).init.headers.Authorization).toBe('Bearer phasio_test_key')
   })
 
+  test.each([
+    ['a burst over the per-second limit is sent again with the same key', 'rate_limit_exceeded', 1, 2],
+    ['a second rate limit is not retried', 'rate_limit_exceeded', 2, 2],
+    ['a used-up quota is not retried', 'daily_quota_exceeded', 1, 1]
+  ])('%s', async (_name, error, refusals, attempts) => {
+    const fetchWithEmail = globalThis.fetch
+    let refused = 0
+    globalThis.fetch = mock(async (url, init) => {
+      const response = await fetchWithEmail(url, init)
+      if (String(url) !== 'https://api.resend.com/emails' || refused++ >= refusals) return response
+      return Response.json({ name: error }, { status: 429, headers: { 'retry-after': '0.01' } })
+    })
+    await post('order-created', order())
+    await runScheduled()
+    expect(sentEmails().map(e => e.key)).toEqual(Array(attempts).fill('order-created-41-buyer@example.com'))
+  })
+
   test('a quote request says so', async () => {
     await post('order-created', order({ orderNumber: null }))
     await runScheduled()
